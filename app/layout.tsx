@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Courier Admin Panel",
-  description: "Professional courier management system admin panel",
+  title: "Bonhoeffer Admin Panel",
+  description: "Bonhoeffer management system admin panel",
 };
 
 export default function RootLayout({

@@ -92,7 +92,7 @@ export default function LoginPage() {
               border: "1px solid rgba(255,255,255,0.1)",
             }}
           >
-            <img src="/logo.webp" alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
+            <img src="/logo.png" alt="Logo" style={{ width: "100%", height: "100%", objectFit: "contain" }} />
           </div>
           <h1
             style={{
@@ -103,7 +103,7 @@ export default function LoginPage() {
               marginBottom: "4px",
             }}
           >
-            Deb Air Express
+            Bonhoeffer Admin Panel
           </h1>
           <p style={{ color: "var(--text-secondary)", fontSize: "14px" }}>
             Sign in to manage your courier operations
@@ -323,7 +323,7 @@ export default function LoginPage() {
             color: "var(--text-muted)",
           }}
         >
-          Courier Management System © {new Date().getFullYear()}
+          Bonhoeffer Management System © {new Date().getFullYear()}
         </p>
       </div>
     </div>

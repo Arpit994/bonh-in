@@ -64,7 +64,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
       <header className="lg:hidden h-16 bg-[var(--bg-secondary)] border-b border-[var(--border-color)] flex items-center justify-between px-4 sticky top-0 z-[60]">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 bg-white rounded-lg flex items-center justify-center p-1 shadow-sm">
-            <img src="/logo.webp" alt="Logo" className="w-full h-full object-contain" />
+            <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
           </div>
           <span className="font-extrabold text-[15px] text-[var(--text-primary)] tracking-tight">Deb Air Express</span>
         </div>
@@ -95,7 +95,7 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
         {/* Brand (Desktop only) */}
         <div className="hidden lg:flex items-center gap-3 p-5 border-b border-[var(--border-color)]">
           <div className="w-12 h-12 bg-white rounded-xl flex items-center justify-center p-1.5 shadow-lg">
-            <img src="/logo.webp" alt="Logo" className="w-full h-full object-contain" />
+            <img src="/logo.png" alt="Logo" className="w-full h-full object-contain" />
           </div>
           <div>
             <div className="font-extrabold text-[16px] text-[var(--text-primary)] leading-tight tracking-tight">Deb Air Express</div>
