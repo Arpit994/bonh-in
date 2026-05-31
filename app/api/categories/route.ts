@@ -5,63 +5,128 @@ export async function GET(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
 
+    const id = searchParams.get('id');
+
+if (id && !isNaN(Number(id))) {
+  const [categoryRows] = await pool.query(
+    `
+    SELECT
+      id,
+      slug,
+      image,
+      meta_title,
+      meta_description,
+      status,
+      created_at,
+      updated_at
+    FROM categories
+    WHERE id = ?
+    `,
+    [id]
+  );
+
+  if (!(categoryRows as any[]).length) {
+    return NextResponse.json(
+      { error: 'Category not found' },
+      { status: 404 }
+    );
+  }
+
+  const [translations] = await pool.query(
+    `
+    SELECT
+      language_code,
+      name,
+      h1_title,
+      description
+    FROM category_translations
+    WHERE category_id = ?
+    `,
+    [id]
+  );
+
+  return NextResponse.json({
+    category: (categoryRows as any[])[0],
+    translations,
+  });
+}
+
     const page = parseInt(searchParams.get('page') || '1');
     const limit = parseInt(searchParams.get('limit') || '10');
     const search = searchParams.get('search') || '';
+    const languageCode = searchParams.get('language') || 'en'; // Default to English
 
     const offset = (page - 1) * limit;
 
     let query = `
       SELECT 
-        id,
-        name,
-        slug,
-        description,
-        image,
-        status,
-        created_at
-      FROM categories
+        c.id,
+        c.slug,
+        c.image,
+        c.meta_title,
+        c.meta_description,
+        c.status,
+        c.created_at,
+        c.updated_at,
+        ct.name,
+        ct.h1_title,
+        ct.description
+      FROM categories c
+      LEFT JOIN category_translations ct 
+        ON c.id = ct.category_id 
+        AND ct.language_code = ?
     `;
 
     let countQuery = `
       SELECT COUNT(*) as total 
-      FROM categories
+      FROM categories c
     `;
 
-    const params: any[] = [];
+    const params: any[] = [languageCode];
 
-    if (search) {
-      query += ` 
-        WHERE 
-          name LIKE ? 
-          OR slug LIKE ?
-      `;
+if (search) {
+  query += `
+    WHERE
+      ct.name LIKE ?
+      OR c.slug LIKE ?
+  `;
 
-      countQuery += `
-        WHERE 
-          name LIKE ? 
-          OR slug LIKE ?
-      `;
+  countQuery += `
+    WHERE EXISTS (
+      SELECT 1
+      FROM category_translations ct2
+      WHERE ct2.category_id = c.id
+      AND ct2.language_code = ?
+      AND ct2.name LIKE ?
+    )
+    OR c.slug LIKE ?
+  `;
 
-      params.push(`%${search}%`, `%${search}%`);
-    }
+  params.push(`%${search}%`, `%${search}%`);
+}
 
     query += `
-      ORDER BY created_at DESC
+      ORDER BY c.created_at DESC
       LIMIT ? OFFSET ?
     `;
 
-    const [rows] = await pool.query(query, [
-      ...params,
-      limit,
-      offset,
-    ]);
+    params.push(limit, offset);
 
-    const [countResult] = await pool.query(countQuery, params);
+    const [rows] = await pool.query(query, params);
+    
+    let totalCount = 0;
+    if (search) {
+      const countParams = [languageCode, `%${search}%`, `%${search}%`];
+      const [countResult] = await pool.query(countQuery, countParams);
+      totalCount = (countResult as any[])[0].total;
+    } else {
+      const [countResult] = await pool.query('SELECT COUNT(*) as total FROM categories');
+      totalCount = (countResult as any[])[0].total;
+    }
 
     return NextResponse.json({
       data: rows,
-      total: (countResult as any[])[0].total,
+      total: totalCount,
       page,
       limit,
     });
@@ -81,38 +146,58 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
 
     const {
-      name,
       slug,
-      description,
       image,
+      meta_title,
+      meta_description,
       status,
+      translations // Array of translations for different languages
     } = body;
 
-    const [result] = await pool.query(
-      `
-      INSERT INTO categories
-      (
-        name,
-        slug,
-        description,
-        image,
-        status
-      )
-      VALUES (?, ?, ?, ?, ?)
-      `,
-      [
-        name,
-        slug,
-        description,
-        image,
-        status ?? 1,
-      ]
-    );
+    // Start transaction
+    const connection = await pool.getConnection();
+    await connection.beginTransaction();
 
-    return NextResponse.json({
-      success: true,
-      id: (result as any).insertId,
-    });
+    try {
+      // Insert into categories table
+      const [categoryResult] = await connection.query(
+        `
+        INSERT INTO categories
+        (slug, image, meta_title, meta_description, status)
+        VALUES (?, ?, ?, ?, ?)
+        `,
+        [slug, image, meta_title, meta_description, status ?? 1]
+      );
+
+      const categoryId = (categoryResult as any).insertId;
+
+      // Insert translations
+      if (translations && translations.length > 0) {
+        for (const trans of translations) {
+          await connection.query(
+            `
+            INSERT INTO category_translations
+            (category_id, language_code, name, h1_title, description)
+            VALUES (?, ?, ?, ?, ?)
+            `,
+            [categoryId, trans.language_code, trans.name, trans.h1_title, trans.description]
+          );
+        }
+      }
+
+      await connection.commit();
+      
+      return NextResponse.json({
+        success: true,
+        id: categoryId,
+      });
+
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
   } catch (error: any) {
     console.error(error);
@@ -130,37 +215,80 @@ export async function PUT(req: NextRequest) {
 
     const {
       id,
-      name,
       slug,
-      description,
       image,
+      meta_title,
+      meta_description,
       status,
+      translations // Array of translations for different languages
     } = body;
 
-    await pool.query(
-      `
-      UPDATE categories
-      SET
-        name = ?,
-        slug = ?,
-        description = ?,
-        image = ?,
-        status = ?
-      WHERE id = ?
-      `,
-      [
-        name,
-        slug,
-        description,
-        image,
-        status,
-        id,
-      ]
-    );
+    // Start transaction
+    const connection = await pool.getConnection();
+    await connection.beginTransaction();
 
-    return NextResponse.json({
-      success: true,
-    });
+    try {
+      // Update categories table
+      await connection.query(
+        `
+        UPDATE categories
+        SET
+          slug = ?,
+          image = ?,
+          meta_title = ?,
+          meta_description = ?,
+          status = ?,
+          updated_at = NOW()
+        WHERE id = ?
+        `,
+        [slug, image, meta_title, meta_description, status, id]
+      );
+
+      // Update or insert translations
+      if (translations && translations.length > 0) {
+        for (const trans of translations) {
+          // Check if translation exists
+          const [existing] = await connection.query(
+            'SELECT translation_id FROM category_translations WHERE category_id = ? AND language_code = ?',
+            [id, trans.language_code]
+          );
+
+          if ((existing as any[]).length > 0) {
+            // Update existing translation
+            await connection.query(
+              `
+              UPDATE category_translations
+              SET name = ?, h1_title = ?, description = ?
+              WHERE category_id = ? AND language_code = ?
+              `,
+              [trans.name, trans.h1_title, trans.description, id, trans.language_code]
+            );
+          } else {
+            // Insert new translation
+            await connection.query(
+              `
+              INSERT INTO category_translations
+              (category_id, language_code, name, h1_title, description)
+              VALUES (?, ?, ?, ?, ?)
+              `,
+              [id, trans.language_code, trans.name, trans.h1_title, trans.description]
+            );
+          }
+        }
+      }
+
+      await connection.commit();
+      
+      return NextResponse.json({
+        success: true,
+      });
+
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
   } catch (error: any) {
     console.error(error);
@@ -175,17 +303,37 @@ export async function PUT(req: NextRequest) {
 export async function DELETE(req: NextRequest) {
   try {
     const { searchParams } = new URL(req.url);
-
     const id = searchParams.get('id');
 
-    await pool.query(
-      'DELETE FROM categories WHERE id = ?',
-      [id]
-    );
+    // Start transaction
+    const connection = await pool.getConnection();
+    await connection.beginTransaction();
 
-    return NextResponse.json({
-      success: true,
-    });
+    try {
+      // First delete translations (due to foreign key constraint)
+      await connection.query(
+        'DELETE FROM category_translations WHERE category_id = ?',
+        [id]
+      );
+
+      // Then delete category
+      await connection.query(
+        'DELETE FROM categories WHERE id = ?',
+        [id]
+      );
+
+      await connection.commit();
+      
+      return NextResponse.json({
+        success: true,
+      });
+
+    } catch (error) {
+      await connection.rollback();
+      throw error;
+    } finally {
+      connection.release();
+    }
 
   } catch (error: any) {
     console.error(error);

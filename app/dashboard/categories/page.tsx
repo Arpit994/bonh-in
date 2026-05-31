@@ -4,12 +4,17 @@ import { useEffect, useState } from 'react';
 
 interface Category {
   id: number;
-  name: string;
   slug: string;
-  description: string;
   image: string;
+  meta_title: string;
+  meta_description: string;
   status: number;
   created_at: string;
+  updated_at?: string;
+
+  name: string;
+  h1_title: string;
+  description: string;
 }
 
 export default function CategoriesPage() {
@@ -20,15 +25,28 @@ export default function CategoriesPage() {
   const [total, setTotal] = useState(0);
   const [search, setSearch] = useState('');
   const [showModal, setShowModal] = useState(false);
+  const [activeLang, setActiveLang] = useState('en');
   const [editingCategory, setEditingCategory] = useState<Category | null>(null);
 
   const [formData, setFormData] = useState({
+  slug: '',
+  image: '',
+  meta_title: '',
+  meta_description: '',
+  status: 1,
+
+  en: {
     name: '',
-    slug: '',
+    h1_title: '',
     description: '',
-    image: '',
-    status: 1,
-  });
+  },
+
+  es: {
+    name: '',
+    h1_title: '',
+    description: '',
+  },
+});
 
   const limit = 10;
   const totalPages = Math.ceil(total / limit);
@@ -58,31 +76,75 @@ export default function CategoriesPage() {
     }
   };
 
-  const openModal = (category?: Category) => {
-    if (category) {
-      setEditingCategory(category);
+ const openModal = async (category?: Category) => {
+  if (!category) {
+    setEditingCategory(null);
 
-      setFormData({
-        name: category.name,
-        slug: category.slug,
-        description: category.description || '',
-        image: category.image || '',
-        status: category.status,
-      });
-    } else {
-      setEditingCategory(null);
+    setFormData({
+  slug: '',
+  image: '',
+  meta_title: '',
+  meta_description: '',
+  status: 1,
 
-      setFormData({
-        name: '',
-        slug: '',
-        description: '',
-        image: '',
-        status: 1,
-      });
-    }
+  en: {
+    name: '',
+    h1_title: '',
+    description: '',
+  },
+
+  es: {
+    name: '',
+    h1_title: '',
+    description: '',
+  },
+});
 
     setShowModal(true);
-  };
+    return;
+  }
+
+  try {
+    const res = await fetch(`/api/categories?id=${category.id}`);
+    const data = await res.json();
+
+const en =
+  data.translations?.find(
+    (t: any) => t.language_code === 'en'
+  ) || {};
+
+const es =
+  data.translations?.find(
+    (t: any) => t.language_code === 'es'
+  ) || {};
+
+    setEditingCategory(category);
+
+   setFormData({
+  slug: data.category.slug || '',
+  image: data.category.image || '',
+  meta_title: data.category.meta_title || '',
+  meta_description: data.category.meta_description || '',
+  status: data.category.status,
+
+  en: {
+    name: en.name || '',
+    h1_title: en.h1_title || '',
+    description: en.description || '',
+  },
+
+  es: {
+    name: es.name || '',
+    h1_title: es.h1_title || '',
+    description: es.description || '',
+  },
+});
+
+    setShowModal(true);
+  } catch (err) {
+    console.error(err);
+  }
+};
 
   const closeModal = () => {
     setShowModal(false);
@@ -90,27 +152,46 @@ export default function CategoriesPage() {
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  e.preventDefault();
 
-    const method = editingCategory ? 'PUT' : 'POST';
+ const payload = {
+  ...(editingCategory && { id: editingCategory.id }),
 
-    const body = editingCategory
-      ? { ...formData, id: editingCategory.id }
-      : formData;
+  slug: formData.slug,
+  image: formData.image,
+  meta_title: formData.meta_title,
+  meta_description: formData.meta_description,
+  status: formData.status,
 
-    const res = await fetch('/api/categories', {
-      method,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify(body),
-    });
+  translations: [
+    {
+      language_code: 'en',
+      name: formData.en.name,
+      h1_title: formData.en.h1_title,
+      description: formData.en.description,
+    },
+    {
+      language_code: 'es',
+      name: formData.es.name,
+      h1_title: formData.es.h1_title,
+      description: formData.es.description,
+    },
+  ],
+};
 
-    if (res.ok) {
-      fetchCategories();
-      closeModal();
-    }
-  };
+  const res = await fetch('/api/categories', {
+    method: editingCategory ? 'PUT' : 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify(payload),
+  });
+
+  if (res.ok) {
+    fetchCategories();
+    closeModal();
+  }
+};
 
   const handleDelete = async (id: number) => {
     if (confirm('Delete this category?')) {
@@ -166,6 +247,7 @@ export default function CategoriesPage() {
             Failed to load categories.
           </div>
         )}
+      
 
         {/* SEARCH */}
         <div className="mb-6 relative">
@@ -355,7 +437,7 @@ export default function CategoriesPage() {
       {/* MODAL */}
       {showModal && (
         <div className="fixed inset-0 bg-black/80 backdrop-blur-sm flex items-center justify-center z-[9999] p-4">
-          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl w-full max-w-lg overflow-hidden">
+          <div className="bg-[var(--bg-card)] border border-[var(--border-color)] rounded-3xl w-full lg:max-w-[900px] max-w-[800px] overflow-hidden">
 
             {/* HEADER */}
             <div className="flex items-center justify-between p-5 border-b border-[var(--border-color)]">
@@ -370,11 +452,40 @@ export default function CategoriesPage() {
                 ✕
               </button>
             </div>
+<div className="px-6 pt-5">
+  <div className="inline-flex bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl p-1">
 
+    <button
+      type="button"
+      onClick={() => setActiveLang('en')}
+      className={`px-5 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+        activeLang === 'en'
+          ? 'btn-primary text-white shadow-md'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+      }`}
+    >
+      🇺🇸 English
+    </button>
+
+    <button
+      type="button"
+      onClick={() => setActiveLang('es')}
+      className={`px-5 py-2 rounded-lg text-sm font-medium transition-all duration-200 ${
+        activeLang === 'es'
+          ? 'btn-primary text-white shadow-md'
+          : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+      }`}
+    >
+      🇪🇸 Spanish
+    </button>
+
+  </div>
+</div>
             {/* FORM */}
             <form onSubmit={handleSubmit}>
 
-              <div className="p-6 space-y-5">
+             <div className="p-6">
+  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
 
                 {/* NAME */}
                 <div>
@@ -385,16 +496,20 @@ export default function CategoriesPage() {
                   <input
                     type="text"
                     required
-                    value={formData.name}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        name: e.target.value,
-                      })
-                    }
+                    value={formData[activeLang as 'en' | 'es'].name}
+onChange={(e) =>
+  setFormData({
+    ...formData,
+    [activeLang]: {
+      ...formData[activeLang as 'en' | 'es'],
+      name: e.target.value,
+    },
+  })
+}
                     className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3"
                   />
                 </div>
+
 
                 {/* SLUG */}
                 <div>
@@ -414,6 +529,60 @@ export default function CategoriesPage() {
                     className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3"
                   />
                 </div>
+                <div>
+  <label className="block text-xs mb-2 text-[var(--text-secondary)]">
+    H1 Title
+  </label>
+
+  <input
+    type="text"
+    value={formData[activeLang as 'en' | 'es'].h1_title}
+onChange={(e) =>
+  setFormData({
+    ...formData,
+    [activeLang]: {
+      ...formData[activeLang as 'en' | 'es'],
+      h1_title: e.target.value,
+    },
+  })
+}
+    className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3"
+  />
+</div>
+                <div>
+  <label className="block text-xs mb-2 text-[var(--text-secondary)]">
+    Meta Title
+  </label>
+
+  <input
+    type="text"
+    value={formData.meta_title}
+    onChange={(e) =>
+      setFormData({
+        ...formData,
+        meta_title: e.target.value,
+      })
+    }
+    className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3"
+  />
+</div>
+<div>
+  <label className="block text-xs mb-2 text-[var(--text-secondary)]">
+    Meta Description
+  </label>
+
+  <input
+                    type="text"
+    value={formData.meta_description}
+    onChange={(e) =>
+      setFormData({
+        ...formData,
+        meta_description: e.target.value,
+      })
+    }
+    className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3"
+  />
+</div>
 
                 {/* IMAGE */}
                 <div>
@@ -435,20 +604,23 @@ export default function CategoriesPage() {
                 </div>
 
                 {/* DESCRIPTION */}
-                <div>
+                <div className="md:col-span-2 lg:col-span-3">
                   <label className="block text-xs mb-2 text-[var(--text-secondary)]">
                     Description
                   </label>
 
                   <textarea
                     rows={4}
-                    value={formData.description}
-                    onChange={(e) =>
-                      setFormData({
-                        ...formData,
-                        description: e.target.value,
-                      })
-                    }
+                    value={formData[activeLang as 'en' | 'es'].description}
+onChange={(e) =>
+  setFormData({
+    ...formData,
+    [activeLang]: {
+      ...formData[activeLang as 'en' | 'es'],
+      description: e.target.value,
+    },
+  })
+}
                     className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-4 py-3 resize-none"
                   />
                 </div>
@@ -477,7 +649,7 @@ export default function CategoriesPage() {
               </div>
 
               {/* FOOTER */}
-              <div className="p-5 border-t border-[var(--border-color)] flex gap-3">
+              <div className="p-5 border-t border-[var(--border-color)] flex gap-3 mt-6">
                 <button
                   type="button"
                   onClick={closeModal}
@@ -493,7 +665,7 @@ export default function CategoriesPage() {
                   {editingCategory ? 'Update' : 'Create'}
                 </button>
               </div>
-
+ </div>
             </form>
           </div>
         </div>
